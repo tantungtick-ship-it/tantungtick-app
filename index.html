@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'">
+<title>Tấn Từng Tick</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.4 system-ui,sans-serif;background:#fff;color:#111}
+header{background:#14512f;color:#fff;text-align:center;padding:14px}
+header b{display:block;font-size:22px}
+main{max-width:480px;margin:0 auto;padding:14px 14px 40px}
+h2{font-size:18px;color:#14512f;margin:18px 0 8px}
+input{width:100%;font-size:22px;padding:14px 10px;border:2px solid #8a97a3;border-radius:12px;background:#f2f4f6;color:#111;min-width:0}
+button{font:700 20px system-ui,sans-serif;border:0;border-radius:14px;padding:16px;width:100%;margin-top:10px;background:#14512f;color:#fff}
+.xam{background:#3d5166}.nhat{background:#e3e8ec;color:#14512f}.vang{background:#d89a00}
+.hai{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bon{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.bon button{margin:0;padding:14px 4px}
+.dong{display:grid;grid-template-columns:1fr 1.2fr 1.1fr;gap:6px;margin-bottom:8px}
+.nho{font-size:15px;color:#555;text-align:center;margin:10px 0}
+#loi{color:#c9141e;font-weight:700;text-align:center;min-height:24px;margin-top:10px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><b>TẤN TỪNG TICK</b><span id="tieude">Xem mã</span></header>
+<main>
+<section id="xem">
+  <h2>Gõ mã cổ phiếu</h2>
+  <input id="ma" placeholder="MSB" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+  <div class="nho">Nhiều mã thì cách nhau: MSB HPG FPT</div>
+  <button id="nutXem">XEM BẢNG</button>
+  <h2>Bấm nhanh</h2>
+  <div class="hai"><button class="xam" data-nhanh="VNINDEX">VNINDEX</button><button class="xam" data-nhanh="VN30F1M">VN30F1M</button></div>
+  <button class="vang" id="sangGia">Tư vấn theo giá mua &gt;</button>
+  <div class="nho">Kết quả trả về trong khung chat</div>
+</section>
+<section id="tv" hidden>
+  <h2>Gọi khách là</h2>
+  <div class="bon" id="goi"></div>
+  <h2>Tên khách</h2>
+  <input id="ten" maxlength="40" autocomplete="off">
+</section>
+<section id="gia" hidden>
+  <h2>Mã, giá mua, số cổ phiếu</h2>
+  <div id="cacDong"></div>
+  <button class="nhat" id="them">+ Thêm mã</button>
+  <button id="nutGui">GỬI TƯ VẤN</button>
+  <div class="nho">Giá tính theo nghìn đồng, ví dụ 27.5</div>
+  <div class="nho" id="chuThich">Thông tin tham khảo, không phải khuyến nghị đầu tư</div>
+  <button class="nhat" id="veXem">&lt; Về xem mã</button>
+</section>
+<div id="loi"></div>
+</main>
+<script>
+"use strict";
+var tg = window.Telegram && window.Telegram.WebApp;
+var trang = new URLSearchParams(location.search).get("m");
+var cachGoi = "";
+function $(id){return document.getElementById(id)}
+function bao(chu){$("loi").textContent=chu}
+function gui(goiTin){
+  var s = JSON.stringify(goiTin);
+  if (new Blob([s]).size > 4096) { bao("Nhiều quá, bớt vài mã giúp em."); return; }
+  if (!tg || !tg.sendData) { bao("Mở màn hình này từ nút trong bot."); return; }
+  tg.sendData(s);
+}
+function xemMa(chu){
+  var ds = chu.toUpperCase().split(/[\s,;]+/).filter(Boolean);
+  if (!ds.length || ds.some(function(m){return !/^[A-Z0-9]{3,10}$/.test(m)})) { bao("Gõ mã, ví dụ: MSB"); return; }
+  gui({t:"xem", ma:ds.join(" ")});
+}
+function themDong(){
+  if ($("cacDong").children.length >= 10) { bao("Tối đa 10 mã."); return; }
+  var d = document.createElement("div"); d.className = "dong";
+  [["Mã","text"],["Giá","decimal"],["Số cổ","numeric"]].forEach(function(c){
+    var o = document.createElement("input");
+    o.placeholder = c[0]; o.inputMode = c[1]; o.autocomplete = "off";
+    o.setAttribute("aria-label", c[0]);
+    if (c[1]==="text") o.autocapitalize = "characters";
+    d.appendChild(o);
+  });
+  $("cacDong").appendChild(d);
+}
+function docDong(){
+  var kq = [];
+  var dong = $("cacDong").children;
+  for (var i=0;i<dong.length;i++){
+    var o = dong[i].querySelectorAll("input");
+    var ma = o[0].value.trim().toUpperCase(), gia = o[1].value.trim(), sl = o[2].value.trim();
+    if (!ma && !gia && !sl) continue;
+    if (!/^[A-Z0-9]{3,10}$/.test(ma)) { bao("Dòng "+(i+1)+": xem lại mã."); return null; }
+    if (gia && !/^\d+([.,]\d+)*$/.test(gia)) { bao("Dòng "+(i+1)+": giá chỉ gõ số."); return null; }
+    if (sl && !/^\d+([.,]\d+)*$/.test(sl)) { bao("Dòng "+(i+1)+": số cổ chỉ gõ số."); return null; }
+    if (sl && !gia) { bao("Dòng "+(i+1)+": thiếu giá mua."); return null; }
+    kq.push([ma,gia,sl]);
+  }
+  if (!kq.length) { bao("Gõ ít nhất một mã."); return null; }
+  return kq;
+}
+function mo(id){
+  bao("");
+  ["xem","tv","gia"].forEach(function(x){$(x).hidden = true});
+  if (id==="tv") { $("tv").hidden = false; $("gia").hidden = false; }
+  else $(id).hidden = false;
+  $("tieude").textContent = id==="xem" ? "Xem mã" : id==="gia" ? "Hỏi theo giá mua" : "Tư vấn khách";
+}
+["Anh","Chị","Em","Cô","Chú","Bạn","Pro"].forEach(function(t){
+  var b = document.createElement("button"); b.className="xam"; b.textContent=t;
+  b.onclick=function(){ cachGoi=t; Array.prototype.forEach.call($("goi").children,function(x){x.className = x===b?"vang":"xam"}); bao(""); };
+  $("goi").appendChild(b);
+});
+themDong(); themDong();
+$("them").onclick=themDong;
+$("nutXem").onclick=function(){xemMa($("ma").value)};
+$("ma").addEventListener("keydown",function(e){if(e.key==="Enter")xemMa($("ma").value)});
+document.querySelectorAll("[data-nhanh]").forEach(function(b){b.onclick=function(){xemMa(b.dataset.nhanh)}});
+$("sangGia").onclick=function(){mo("gia")};
+$("veXem").onclick=function(){mo("xem")};
+$("nutGui").onclick=function(){
+  var d = docDong(); if (!d) return;
+  if (trang!=="tv") { gui({t:"gia", d:d}); return; }
+  var ten = $("ten").value.trim();
+  if (!cachGoi) { bao("Chọn cách gọi khách."); return; }
+  if (!ten) { bao("Gõ tên khách."); return; }
+  gui({t:"tv", goi:cachGoi, ten:ten, d:d});
+};
+if (trang==="tv") { mo("tv"); $("nutGui").textContent="SOẠN TƯ VẤN"; $("veXem").hidden=true; $("chuThich").textContent="Xem trước trong chat, bấm gửi khách sau"; }
+else mo("xem");
+if (tg) { tg.ready(); tg.expand(); }
+</script>
+</body>
+</html>
